@@ -1,0 +1,67 @@
+# Makefile - du an quan ly su kien (IT4062)
+#
+#   make            bien dich server
+#   make test       chay unit test cua thu vien protocol
+#   make run        chay server tren cong 5500
+#   make debug      chay server voi log muc DEBUG
+#   make clean      xoa file bien dich
+#
+# Khi B them SQLite: bo dau # o dong LDLIBS ben duoi.
+
+CC      ?= gcc
+CFLAGS  ?= -std=c11 -Wall -Wextra -Wno-unused-parameter -O2 -g -D_GNU_SOURCE -Iinclude
+LDFLAGS ?=
+LDLIBS  ?=
+# LDLIBS += -lsqlite3
+
+PORT ?= 5500
+DB   ?= events.db
+
+SRC_COMMON   := $(wildcard src/common/*.c)
+SRC_SERVER   := $(wildcard src/server/*.c)
+SRC_HANDLERS := $(wildcard src/handlers/*.c)
+SRC_DB       := $(wildcard src/db/*.c)
+SRC_CLIENT   := $(wildcard src/client/*.c)
+
+SERVER_SRC := $(SRC_COMMON) $(SRC_SERVER) $(SRC_HANDLERS) $(SRC_DB)
+SERVER_OBJ := $(SERVER_SRC:.c=.o)
+
+CLIENT_SRC := $(SRC_COMMON) $(SRC_CLIENT)
+CLIENT_OBJ := $(CLIENT_SRC:.c=.o)
+
+.PHONY: all server client test run debug clean
+
+all: server
+
+server: bin/server
+
+bin/server: $(SERVER_OBJ)
+	@mkdir -p bin
+	$(CC) $(CFLAGS) -o $@ $^ $(LDFLAGS) $(LDLIBS)
+	@echo "Da bien dich $@"
+
+# C bo dau # o day khi da co src/client/*.c
+# client: bin/client
+# bin/client: $(CLIENT_OBJ)
+# 	@mkdir -p bin
+# 	$(CC) $(CFLAGS) -o $@ $^ $(LDFLAGS)
+
+test: bin/test_protocol
+	./bin/test_protocol
+
+bin/test_protocol: tests/test_protocol.c $(SRC_COMMON)
+	@mkdir -p bin
+	$(CC) $(CFLAGS) -o $@ $^
+
+run: bin/server
+	./bin/server $(PORT) $(DB)
+
+debug: bin/server
+	LOG_LEVEL=3 ./bin/server $(PORT) $(DB)
+
+%.o: %.c
+	$(CC) $(CFLAGS) -c -o $@ $<
+
+clean:
+	rm -f $(SERVER_OBJ) $(CLIENT_OBJ) bin/server bin/client bin/test_protocol
+	@echo "Da don sach"
