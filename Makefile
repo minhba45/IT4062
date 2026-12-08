@@ -1,18 +1,18 @@
 # Makefile - du an quan ly su kien (IT4062)
 #
 #   make            bien dich server
-#   make test       chay unit test cua thu vien protocol
+#   make test       chay unit test (thu vien protocol, SHA-256)
 #   make run        chay server tren cong 5500
 #   make debug      chay server voi log muc DEBUG
 #   make clean      xoa file bien dich
 #
-# Khi B them SQLite: bo dau # o dong LDLIBS ben duoi.
+# Server can thu vien SQLite: sudo apt install libsqlite3-dev
 
 CC      ?= gcc
 CFLAGS  ?= -std=c11 -Wall -Wextra -Wno-unused-parameter -O2 -g -D_GNU_SOURCE -Iinclude
 LDFLAGS ?=
 LDLIBS  ?=
-# LDLIBS += -lsqlite3
+LDLIBS  += -lsqlite3
 
 PORT ?= 5500
 DB   ?= events.db
@@ -46,10 +46,15 @@ bin/server: $(SERVER_OBJ)
 # 	@mkdir -p bin
 # 	$(CC) $(CFLAGS) -o $@ $^ $(LDFLAGS)
 
-test: bin/test_protocol
+test: bin/test_protocol bin/test_sha256
 	./bin/test_protocol
+	./bin/test_sha256
 
 bin/test_protocol: tests/test_protocol.c $(SRC_COMMON)
+	@mkdir -p bin
+	$(CC) $(CFLAGS) -o $@ $^
+
+bin/test_sha256: tests/test_sha256.c src/common/sha256.c
 	@mkdir -p bin
 	$(CC) $(CFLAGS) -o $@ $^
 
@@ -63,5 +68,5 @@ debug: bin/server
 	$(CC) $(CFLAGS) -c -o $@ $<
 
 clean:
-	rm -f $(SERVER_OBJ) $(CLIENT_OBJ) bin/server bin/client bin/test_protocol
+	rm -f $(SERVER_OBJ) $(CLIENT_OBJ) bin/server bin/client bin/test_protocol bin/test_sha256
 	@echo "Da don sach"
