@@ -84,6 +84,20 @@ static void test_line_buffer(void)
     check(n == 2 && strcmp(lines[0], "<QUA_DAI>") == 0, "dong qua dai: bao loi");
     check(n == 2 && strcmp(lines[1], "LOGOUT") == 0, "dong qua dai: dong sau van doc duoc");
 
+    /* The limit counts LF: 2048 is valid, 2049 must be rejected even whole. */
+    char boundary[PROTO_MAX_LINE + 16];
+    memset(boundary, 'x', PROTO_MAX_LINE - 1);
+    strcpy(boundary + PROTO_MAX_LINE - 1, "\n");
+    lb_init(&lb);
+    n = feed_all(&lb, boundary, lines, 8);
+    check(n == 1 && strlen(lines[0]) == PROTO_MAX_LINE - 1, "dong dung 2048 byte");
+    memset(boundary, 'x', PROTO_MAX_LINE);
+    strcpy(boundary + PROTO_MAX_LINE, "\nLOGOUT\n");
+    lb_init(&lb);
+    n = feed_all(&lb, boundary, lines, 8);
+    check(n == 2 && strcmp(lines[0], "<QUA_DAI>") == 0, "dong 2049 byte bi tu choi");
+    check(n == 2 && strcmp(lines[1], "LOGOUT") == 0, "doc tiep sau dong 2049 byte");
+
     /* Dong trang */
     lb_init(&lb);
     n = feed_all(&lb, "\n\nLOGOUT\n", lines, 8);

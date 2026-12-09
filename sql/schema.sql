@@ -68,3 +68,7 @@ CREATE TABLE IF NOT EXISTS invitations (
 -- Moi (su kien, nguoi duoc moi) chi co toi da mot loi moi dang cho.
 CREATE UNIQUE INDEX IF NOT EXISTS uq_invitations_pending
     ON invitations(event_id, invitee_id) WHERE status = 'PENDING';
+
+-- Inbox lookup for LIST_INVITES, ordered by invite_id.
+CREATE INDEX IF NOT EXISTS ix_invitations_inbox
+    ON invitations(invitee_id, status, invite_id);

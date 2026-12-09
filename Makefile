@@ -29,9 +29,9 @@ SERVER_OBJ := $(SERVER_SRC:.c=.o)
 CLIENT_SRC := $(SRC_COMMON) $(SRC_CLIENT)
 CLIENT_OBJ := $(CLIENT_SRC:.c=.o)
 
-.PHONY: all server client test run debug clean
+.PHONY: all server client test test-c test-integration run debug clean
 
-all: server
+all: server client
 
 server: bin/server
 
@@ -40,15 +40,21 @@ bin/server: $(SERVER_OBJ)
 	$(CC) $(CFLAGS) -o $@ $^ $(LDFLAGS) $(LDLIBS)
 	@echo "Da bien dich $@"
 
-# C bo dau # o day khi da co src/client/*.c
-# client: bin/client
-# bin/client: $(CLIENT_OBJ)
-# 	@mkdir -p bin
-# 	$(CC) $(CFLAGS) -o $@ $^ $(LDFLAGS)
+client: bin/client
+bin/client: $(CLIENT_OBJ)
+	@mkdir -p bin
+	$(CC) $(CFLAGS) -o $@ $^ $(LDFLAGS)
 
 test: bin/test_protocol bin/test_sha256
 	./bin/test_protocol
 	./bin/test_sha256
+
+test-c: all
+	python3 tests/test_c.py
+	python3 tests/test_client.py
+
+test-integration: all
+	python3 tests/test_integration.py
 
 bin/test_protocol: tests/test_protocol.c $(SRC_COMMON)
 	@mkdir -p bin

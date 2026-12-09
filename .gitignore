@@ -60,3 +60,8 @@ dkms.conf
 *.db-journal
 *.db-wal
 *.db-shm
+
+# Generated client/test binaries and Python caches
+/bin/client
+/bin/test_sha256
+__pycache__/

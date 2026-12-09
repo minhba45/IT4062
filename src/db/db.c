@@ -65,7 +65,9 @@ static const char *SCHEMA_SQL =
     "  created_at   TEXT    NOT NULL DEFAULT (" NOW_SQL "),"
     "  responded_at TEXT);"
     "CREATE UNIQUE INDEX IF NOT EXISTS uq_invitations_pending"
-    "  ON invitations(event_id, invitee_id) WHERE status = 'PENDING';";
+    "  ON invitations(event_id, invitee_id) WHERE status = 'PENDING';"
+    "CREATE INDEX IF NOT EXISTS ix_invitations_inbox"
+    "  ON invitations(invitee_id, status, invite_id);";
 
 /* ------------------------------------------------------------------ */
 /* Tien ich                                                            */

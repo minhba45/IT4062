@@ -172,7 +172,10 @@ def test_notification():
     binh.ask("LOGIN|binh|123456")
 
     # An moi Binh, Binh dang online nen phai nhan NOTI ngay
-    r = an.ask("INVITE|3|binh")
+    created = an.ask("CREATE_EVENT|Hop lop|2026-12-20 18:00|Ha Noi|")
+    check(created.startswith("201|"), "tao su kien cho test loi moi")
+    event_id = created.split("|")[1]
+    r = an.ask(f"INVITE|{event_id}|binh")
     check(r.startswith("201"), "INVITE tra 201")
 
     noti = binh.recv_line(timeout=2.0)
@@ -180,9 +183,9 @@ def test_notification():
           f"Binh nhan NOTI (nhan duoc: {noti})")
 
     # Nguoi offline thi khong day, va khong lam server loi
-    check(an.ask("INVITE|3|dotngot").startswith("201"),
+    check(an.ask(f"INVITE|{event_id}|dotngot").startswith("201"),
           "moi nguoi offline van tra 201")
-    check(an.ask("INVITE|3|khong_ton_tai").startswith("404"),
+    check(an.ask(f"INVITE|{event_id}|khong_ton_tai").startswith("404"),
           "moi nguoi khong ton tai -> 404")
 
     an.close()

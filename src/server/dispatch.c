@@ -69,6 +69,14 @@ int dispatch(Session *s, char *line, char *out, size_t cap)
         return proto_appendf(out, cap, 0, "%d|Lenh %s can dung %d tham so\n",
                              RES_BAD_REQUEST, cmd->cmd, cmd->argc);
 
+    /* Invitation data errors precede authentication errors, per protocol. */
+    if (cmd->fn == handle_invite || cmd->fn == handle_accept_invite) {
+        int id;
+        if (proto_parse_id(req.args[0], &id) < 0 ||
+            (cmd->fn == handle_invite && !proto_valid_username(req.args[1])))
+            return proto_error(out, cap, RES_BAD_REQUEST, "Dữ liệu lời mời không hợp lệ");
+    }
+
     if (cmd->need_login && s->user_id < 0)
         return proto_error(out, cap, RES_UNAUTHORIZED, "Chua dang nhap");
 
