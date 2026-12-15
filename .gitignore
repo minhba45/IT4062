@@ -54,3 +54,14 @@ dkms.conf
 # debug information files
 *.dwo
 *:Zone.Identifier
+
+# CSDL SQLite sinh ra khi chay server
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+
+# Generated client/test binaries and Python caches
+/bin/client
+/bin/test_sha256
+__pycache__/

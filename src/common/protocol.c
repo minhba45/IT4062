@@ -83,6 +83,8 @@ int lb_next(LineBuffer *lb, char *out, size_t cap)
     size_t consumed = line_len + 1;
     memmove(lb->buf, lb->buf + consumed, lb->len - consumed);
     lb->len -= consumed;
+    /* The limit includes LF, including when an overlong line arrives whole. */
+    if (consumed > PROTO_MAX_LINE) return -1;
     return 1;
 }
 
