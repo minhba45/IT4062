@@ -65,3 +65,5 @@ dkms.conf
 /bin/client
 /bin/test_sha256
 __pycache__/
+/build/
+/bin/client_gui

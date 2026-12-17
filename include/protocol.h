@@ -10,6 +10,10 @@
 
 #include <stddef.h>
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 /* ------------------------------------------------------------------ */
 /* Gioi han                                                            */
 /* ------------------------------------------------------------------ */
@@ -154,5 +158,9 @@ int proto_valid_datetime(const char *s);
 
 /* Chuoi so nguyen duong. Tra 0 va dat *out neu hop le, -1 neu khong. */
 int proto_parse_id(const char *s, int *out);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif /* PROTOCOL_H */

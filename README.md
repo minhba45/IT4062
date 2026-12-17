@@ -10,6 +10,14 @@ make
 ./bin/client 127.0.0.1 5500
 ```
 
+Client giao diện Qt (socket POSIX tự viết, Qt chỉ dùng cho giao diện):
+
+```bash
+sudo apt install qt6-base-dev cmake
+make gui
+./bin/client_gui [host=127.0.0.1] [port=5500]
+```
+
 Nhập `HELP` trong client để xem đủ 13 lệnh, `QUIT` để thoát. Trên Windows,
 chạy các lệnh build và chương trình trong Ubuntu/WSL (server dùng epoll).
 

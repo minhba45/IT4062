@@ -1,0 +1,184 @@
+/* Giao dien sang, mau nhan cham (indigo). Sua file nay de doi mau sac. */
+
+* {
+    font-size: 10.5pt;
+    color: #1f2937;
+}
+
+QMainWindow, QDialog, #loginPage, #content {
+    background: #f4f5fb;
+}
+
+/* ---------- Dang nhap ---------- */
+#loginPage {
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #eef0ff, stop:1 #f8f4ff);
+}
+#loginCard {
+    background: #ffffff;
+    border: 1px solid #e5e7eb;
+    border-radius: 16px;
+}
+#loginTitle {
+    font-size: 20pt;
+    font-weight: 700;
+    color: #312e81;
+}
+#muted {
+    color: #6b7280;
+}
+#fieldLabel {
+    font-weight: 600;
+    color: #374151;
+    margin-top: 4px;
+}
+#loginStatus[kind="error"] { color: #dc2626; }
+#loginStatus[kind="info"]  { color: #4f46e5; }
+
+/* ---------- O nhap ---------- */
+QLineEdit, QPlainTextEdit, QDateTimeEdit {
+    background: #ffffff;
+    border: 1px solid #d1d5db;
+    border-radius: 8px;
+    padding: 8px 10px;
+    selection-background-color: #c7d2fe;
+}
+QLineEdit:focus, QPlainTextEdit:focus, QDateTimeEdit:focus {
+    border: 1px solid #6366f1;
+}
+
+/* ---------- Nut ---------- */
+QPushButton {
+    background: #ffffff;
+    border: 1px solid #d1d5db;
+    border-radius: 8px;
+    padding: 8px 16px;
+    font-weight: 600;
+}
+QPushButton:hover    { background: #f3f4f6; }
+QPushButton:pressed  { background: #e5e7eb; }
+QPushButton:disabled { color: #9ca3af; }
+
+QPushButton[kind="primary"] {
+    background: #4f46e5;
+    border: 1px solid #4f46e5;
+    color: #ffffff;
+}
+QPushButton[kind="primary"]:hover    { background: #4338ca; }
+QPushButton[kind="primary"]:pressed  { background: #3730a3; }
+QPushButton[kind="primary"]:disabled { background: #a5b4fc; border-color: #a5b4fc; }
+
+QPushButton[kind="flat"] {
+    background: transparent;
+    border: none;
+    color: #4f46e5;
+}
+QPushButton[kind="flat"]:hover { background: #eef2ff; }
+
+/* ---------- Thanh tren va thanh ben ---------- */
+#topBar {
+    background: #ffffff;
+    border-bottom: 1px solid #e5e7eb;
+}
+#brand {
+    font-size: 13pt;
+    font-weight: 700;
+    color: #312e81;
+}
+#userChip {
+    background: #eef2ff;
+    color: #3730a3;
+    border-radius: 12px;
+    padding: 4px 12px;
+    font-weight: 600;
+    margin-right: 6px;
+}
+
+#sidebar {
+    background: #ffffff;
+    border: none;
+    border-right: 1px solid #e5e7eb;
+    padding: 14px 10px;
+    outline: 0;
+}
+#sidebar::item {
+    padding: 10px 14px;
+    margin: 2px 0;
+    border-radius: 8px;
+    color: #374151;
+}
+#sidebar::item:hover    { background: #f3f4f6; }
+#sidebar::item:selected { background: #eef2ff; color: #4338ca; font-weight: 600; }
+
+/* ---------- Trang danh sach ---------- */
+#pageTitle {
+    font-size: 16pt;
+    font-weight: 700;
+    color: #111827;
+}
+#sectionTitle {
+    font-weight: 700;
+    color: #374151;
+}
+#card {
+    background: #ffffff;
+    border: 1px solid #e5e7eb;
+    border-radius: 12px;
+}
+#empty {
+    color: #9ca3af;
+    font-size: 11pt;
+    padding: 60px;
+}
+
+QTableWidget {
+    background: transparent;
+    border: none;
+    border-radius: 12px;
+    alternate-background-color: #fafafa;
+    selection-background-color: #eef2ff;
+    selection-color: #1f2937;
+}
+QTableWidget::item {
+    padding: 0 14px;
+    border-bottom: 1px solid #f1f2f4;
+}
+QHeaderView::section {
+    background: #ffffff;
+    color: #6b7280;
+    font-weight: 600;
+    border: none;
+    border-bottom: 1px solid #e5e7eb;
+    padding: 12px 14px;
+}
+
+#members {
+    background: #ffffff;
+    border: 1px solid #e5e7eb;
+    border-radius: 8px;
+    padding: 4px;
+}
+#members::item { padding: 6px 8px; }
+
+QScrollBar:vertical {
+    background: transparent;
+    width: 10px;
+    margin: 4px;
+}
+QScrollBar::handle:vertical {
+    background: #d1d5db;
+    border-radius: 3px;
+    min-height: 30px;
+}
+QScrollBar::add-line, QScrollBar::sub-line { height: 0; }
+
+/* ---------- Thong bao noi ---------- */
+#toast {
+    border-radius: 10px;
+    padding: 12px 16px;
+    font-weight: 600;
+    color: #ffffff;
+    background: #1f2937;
+}
+#toast[kind="success"] { background: #059669; }
+#toast[kind="error"]   { background: #dc2626; }
+#toast[kind="info"]    { background: #4f46e5; }
