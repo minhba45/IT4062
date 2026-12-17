@@ -2,6 +2,7 @@
 #
 #   make            bien dich server
 #   make test       chay unit test (thu vien protocol, SHA-256)
+#   make gui        bien dich client giao dien Qt (bin/client_gui)
 #   make run        chay server tren cong 5500
 #   make debug      chay server voi log muc DEBUG
 #   make clean      xoa file bien dich
@@ -29,7 +30,7 @@ SERVER_OBJ := $(SERVER_SRC:.c=.o)
 CLIENT_SRC := $(SRC_COMMON) $(SRC_CLIENT)
 CLIENT_OBJ := $(CLIENT_SRC:.c=.o)
 
-.PHONY: all server client test test-c test-integration run debug clean
+.PHONY: all server client gui test test-c test-integration run debug clean
 
 all: server client
 
@@ -44,6 +45,11 @@ client: bin/client
 bin/client: $(CLIENT_OBJ)
 	@mkdir -p bin
 	$(CC) $(CFLAGS) -o $@ $^ $(LDFLAGS)
+
+# Client Qt: can sudo apt install qt6-base-dev cmake
+gui:
+	cmake -S src/gui -B build/gui -DCMAKE_BUILD_TYPE=Release
+	cmake --build build/gui -j
 
 test: bin/test_protocol bin/test_sha256
 	./bin/test_protocol
@@ -74,5 +80,6 @@ debug: bin/server
 	$(CC) $(CFLAGS) -c -o $@ $<
 
 clean:
-	rm -f $(SERVER_OBJ) $(CLIENT_OBJ) bin/server bin/client bin/test_protocol bin/test_sha256
+	rm -f $(SERVER_OBJ) $(CLIENT_OBJ) bin/server bin/client bin/test_protocol bin/test_sha256 bin/client_gui
+	rm -rf build
 	@echo "Da don sach"
