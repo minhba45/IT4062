@@ -46,7 +46,7 @@ class ClientTests(unittest.TestCase):
         thread.start()
         return self.launch(listener.getsockname()[1]), thread, errors
 
-    def test_all_13_commands_against_fragmenting_mock(self):
+    def test_all_15_commands_against_fragmenting_mock(self):
         server = MockServer(("127.0.0.1", 0), MockHandler)
         server.fragment, server.notify = True, False
         thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -56,13 +56,15 @@ class ClientTests(unittest.TestCase):
         commands = ["REGISTER|bob|123456", "LOGIN|bob|123456",
                     "CREATE_EVENT|Họp lớp|2026-12-20 18:00|Hà Nội|", "LIST_EVENTS",
                     "LIST_MY_EVENTS", "EVENT_DETAIL|3", "REQUEST_JOIN|3", "LIST_REQUESTS",
-                    "ACCEPT_REQUEST|12", "INVITE|3|charlie", "LIST_INVITES", "ACCEPT_INVITE|21", "LOGOUT"]
+                    "ACCEPT_REQUEST|12", "INVITE|3|charlie", "LIST_INVITES", "ACCEPT_INVITE|21",
+                    "DECLINE_INVITE|21", "PING", "LOGOUT"]
         process = self.launch(server.server_address[1])
         stdout, stderr = process.communicate(("\n".join(commands) + "\nQUIT\n").encode(), timeout=10)
         self.assertEqual(process.returncode, 0, stderr.decode())
         self.assertEqual(stderr, b"")
         lines = stdout.decode().splitlines()
-        self.assertEqual(sum(line.startswith(("200|", "201|")) for line in lines), 13)
+        self.assertEqual(sum(line.startswith(("200|", "201|")) for line in lines), 14)
+        self.assertIn("410|Lời mời đã được xử lý", lines)  # DECLINE sau ACCEPT
         self.assertIn("MEMBER|alice|OWNER", lines)
         self.assertIn("ITEM|21|3|Họp lớp|alice|2026-12-01 08:40", lines)
 

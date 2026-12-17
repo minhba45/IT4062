@@ -10,6 +10,7 @@ typedef struct {
 int db_create_invitation(int event_id, int inviter, const char *username,
                          Invitation *out);
 int db_accept_invitation(int id, int user_id, Invitation *out);
-/* Complete wire response, or -1. Never returns a truncated list. */
-int db_list_invitations(int user_id, char *out, size_t cap);
+int db_decline_invitation(int id, int user_id, Invitation *out);
+/* Complete wire response, or -1: one page of invitations with ID > after. */
+int db_list_invitations(int user_id, int after, char *out, size_t cap);
 #endif

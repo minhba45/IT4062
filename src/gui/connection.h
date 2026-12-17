@@ -48,6 +48,10 @@ public:
      * dung mot lan khi co phan hoi day du hoac khi loi. */
     void request(const QStringList &fields, ResponseHandler handler);
 
+    /* Gui mot lenh LIST_* va goi tiep cac trang sau cho toi het; handler nhan
+     * mot Response gop du cac dong. sofar chi dung noi bo khi goi de quy. */
+    void requestAll(const QString &command, ResponseHandler handler, const Response &sofar = Response());
+
 signals:
     void notification(const QStringList &fields); /* fields[0] = loai NOTI */
     void disconnected(const QString &reason);
@@ -78,4 +82,5 @@ private:
     int remaining_ = 0;      /* so dong ITEM/MEMBER con phai doc   */
     Response current_;
     QTimer timeout_;
+    QTimer ping_;            /* gui PING khi ranh de server khong ngat ket noi */
 };

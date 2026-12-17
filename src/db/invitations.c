@@ -66,50 +66,74 @@ int db_create_invitation(int event_id, int inviter, const char *username, Invita
     return finish(201);
 }
 
-int db_accept_invitation(int id, int user, Invitation *out)
+/* Load an invitation that `user` may still answer: 200, or 403/404/410/500. */
+static int load_pending(int id, int user, Invitation *out)
 {
-    sqlite3 *db = db_handle();
-    if (db_begin() < 0) return 500;
     sqlite3_stmt *st = NULL;
-    if (sqlite3_prepare_v2(db, "SELECT i.event_id,i.inviter_id,i.invitee_id,i.status,e.name "
+    if (sqlite3_prepare_v2(db_handle(), "SELECT i.event_id,i.inviter_id,i.invitee_id,i.status,e.name "
         "FROM invitations i JOIN events e ON e.event_id=i.event_id WHERE i.invite_id=?",
-        -1, &st, NULL) != SQLITE_OK) return finish(500);
+        -1, &st, NULL) != SQLITE_OK) return 500;
     sqlite3_bind_int(st, 1, id);
     int rc = sqlite3_step(st);
     if (rc != SQLITE_ROW) {
         sqlite3_finalize(st);
-        return finish(rc == SQLITE_DONE ? 404 : 500);
+        return rc == SQLITE_DONE ? 404 : 500;
     }
     *out = (Invitation){.id=id, .event_id=sqlite3_column_int(st,0),
         .inviter_id=sqlite3_column_int(st,1), .invitee_id=sqlite3_column_int(st,2)};
     snprintf(out->status, sizeof out->status, "%s", sqlite3_column_text(st,3));
     snprintf(out->event_name, sizeof out->event_name, "%s", sqlite3_column_text(st,4));
     sqlite3_finalize(st);
-    if (out->invitee_id != user) return finish(403);
-    if (strcmp(out->status,"PENDING")) return finish(410);
+    if (out->invitee_id != user) return 403;
+    if (strcmp(out->status,"PENDING")) return 410;
+    return 200;
+}
+
+static int set_status(int id, const char *status)
+{
+    sqlite3_stmt *st = NULL;
+    if (sqlite3_prepare_v2(db_handle(), "UPDATE invitations SET status=?,responded_at=strftime('%Y-%m-%d %H:%M','now','localtime') WHERE invite_id=?",
+                         -1, &st, NULL) != SQLITE_OK) return -1;
+    sqlite3_bind_text(st,1,status,-1,SQLITE_STATIC);
+    sqlite3_bind_int(st,2,id);
+    int rc = sqlite3_step(st);
+    sqlite3_finalize(st);
+    return rc == SQLITE_DONE ? 0 : -1;
+}
+
+int db_accept_invitation(int id, int user, Invitation *out)
+{
+    if (db_begin() < 0) return 500;
+    int rc = load_pending(id,user,out);
+    if (rc != 200) return finish(rc);
     rc = db_is_member(out->event_id,user);
     if (rc < 0) return finish(500);
     if (rc) return finish(409);
-    if (sqlite3_prepare_v2(db, "UPDATE invitations SET status='ACCEPTED',responded_at=strftime('%Y-%m-%d %H:%M','now','localtime') WHERE invite_id=?",
-                         -1, &st, NULL) != SQLITE_OK) return finish(500);
-    sqlite3_bind_int(st,1,id);
-    rc = sqlite3_step(st);
-    sqlite3_finalize(st);
-    if (rc != SQLITE_DONE || db_add_member(out->event_id,user,"MEMBER") != 0 ||
+    if (set_status(id,"ACCEPTED") < 0 || db_add_member(out->event_id,user,"MEMBER") != 0 ||
         db_close_pending_request(out->event_id,user) < 0 ||
         db_close_pending_invitation(out->event_id,user) < 0) return finish(500);
     return finish(200);
 }
 
-int db_list_invitations(int user, char *out, size_t cap)
+int db_decline_invitation(int id, int user, Invitation *out)
+{
+    if (db_begin() < 0) return 500;
+    int rc = load_pending(id,user,out);
+    if (rc != 200) return finish(rc);
+    return finish(set_status(id,"DECLINED") < 0 ? 500 : 200);
+}
+
+int db_list_invitations(int user, int after, char *out, size_t cap)
 {
     sqlite3_stmt *st = NULL;
     if (sqlite3_prepare_v2(db_handle(),
         "SELECT i.invite_id,i.event_id,e.name,u.username,i.created_at FROM invitations i "
         "JOIN events e ON e.event_id=i.event_id JOIN users u ON u.user_id=i.inviter_id "
-        "WHERE i.invitee_id=? AND i.status='PENDING' ORDER BY i.invite_id",
+        "WHERE i.invitee_id=? AND i.status='PENDING' AND i.invite_id>? ORDER BY i.invite_id LIMIT ?",
         -1, &st, NULL) != SQLITE_OK) return -1;
     sqlite3_bind_int(st,1,user);
+    sqlite3_bind_int(st,2,after);
+    sqlite3_bind_int(st,3,PROTO_PAGE_SIZE);
     char *items = malloc(cap);
     if (!items) { sqlite3_finalize(st); return -1; }
     size_t len=0;

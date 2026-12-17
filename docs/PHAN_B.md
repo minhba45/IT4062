@@ -1,6 +1,6 @@
 # Phần của B — tài khoản, sự kiện, yêu cầu tham gia
 
-B thay các file stub bằng CSDL SQLite thật và cài đặt 9 lệnh:
+B làm tầng CSDL SQLite và cài đặt 9 lệnh:
 `REGISTER, LOGIN, CREATE_EVENT, LIST_EVENTS, LIST_MY_EVENTS, EVENT_DETAIL,
 REQUEST_JOIN, LIST_REQUESTS, ACCEPT_REQUEST`.
 
@@ -20,7 +20,7 @@ tên tài khoản cố định:
 ```bash
 rm -f test.db && ./bin/server 5500 test.db &
 python3 tests/smoke_test.py 5500           # test của A
-python3 tests/test_b.py 5500 test.db       # test của B (68 kiểm tra)
+python3 tests/test_b.py 5500 test.db       # test của B (98 kiểm tra)
 sqlite3 test.db '.schema'                  # soi CSDL
 ```
 
@@ -34,7 +34,6 @@ CSDL vẫn được.
 | `sql/schema.sql` | Schema 5 bảng để cả nhóm duyệt (giống hệt `SCHEMA_SQL` trong `db.c`) |
 | `include/db.h` | Chữ ký tầng CSDL dùng chung với C, thêm transaction và hàm của B |
 | `src/db/db.c` | Toàn bộ truy vấn SQLite của B |
-| `src/db/db_invites_stub.c` | Tạm cho hai hàm của C; **C xoá** khi làm `invites` thật |
 | `include/sha256.h`, `src/common/sha256.c` | SHA-256 tự cài đặt, không cần OpenSSL |
 | `src/handlers/auth.c` | REGISTER, LOGIN |
 | `src/handlers/events.c` | CREATE_EVENT, LIST_EVENTS, LIST_MY_EVENTS, EVENT_DETAIL |
@@ -92,19 +91,32 @@ yêu cầu đã xử lý nhận `403`, không phải `410`.
 | --- | --- |
 | REGISTER | 400 sai quy định, 409 trùng username |
 | LOGIN | 400 sai định dạng, 402 sai tên/mật khẩu, 411 đã đăng nhập |
-| CREATE_EVENT | 400 tên 1–100, địa điểm 1–200, mô tả 0–1000 byte, thời điểm có thật |
+| CREATE_EVENT | 400 tên 1–100, địa điểm 1–200, mô tả 0–1000 byte, thời điểm có thật và chưa qua |
 | EVENT_DETAIL | 400 id, 404 |
 | REQUEST_JOIN | 400, 404, 409 đã là thành viên / đã có yêu cầu chờ / đã có lời mời chờ |
 | ACCEPT_REQUEST | 400, 404, 403 không phải chủ, 410 đã xử lý |
 
-## Phản hồi danh sách lớn
+## Phân trang danh sách
 
-Bộ đệm phản hồi của A là 64 KB và `proto_appendf` tự cắt khi tràn. Nếu ghi
-`200|n` trước rồi mới ghi n dòng thì khi bị cắt client sẽ chờ mãi những dòng
-không tới. `list_out.c` ghi các dòng phần tử trước (chỉ thêm nguyên dòng),
-rồi mới ghi dòng đầu với số dòng **thực tế**. Danh sách quá dài bị cắt bớt
-(khoảng 190 sự kiện khi mọi trường đều dài tối đa), server ghi log WARN,
-nhưng protocol luôn đúng.
+Bốn lệnh `LIST_EVENTS`, `LIST_MY_EVENTS`, `LIST_REQUESTS`, `LIST_INVITES` trả
+tối đa 100 dòng mỗi lần (`PROTO_PAGE_SIZE`). Nhận đủ 100 dòng thì còn có thể có
+trang sau, lấy bằng cách gửi kèm ID ở dòng `ITEM` cuối cùng:
+
+```text
+LIST_EVENTS          -> 200|100 + 100 dòng, dòng cuối là ITEM|137|...
+LIST_EVENTS|137      -> 200|42  + 42 dòng, ít hơn 100 nên đã hết
+```
+
+- Dùng ID làm con trỏ thay cho `OFFSET`: có sự kiện mới chen vào giữa hai lần
+  gọi thì cũng không trùng hay sót dòng.
+- Sự kiện xếp theo `(start_time, event_id)`; yêu cầu và lời mời xếp theo ID.
+- Một trang dài nhất khoảng 40 KB nên luôn nằm gọn trong bộ đệm 64 KB.
+- `LIST_EVENTS` chỉ trả sự kiện từ 00:00 hôm nay. Sự kiện đã qua vẫn còn trong
+  `LIST_MY_EVENTS` và `EVENT_DETAIL`.
+
+`list_out.c` ghi các dòng phần tử trước rồi mới ghi dòng đầu với số dòng
+**thực tế**, nên dòng đầu luôn khớp. `EVENT_DETAIL` chưa phân trang: danh sách
+thành viên vượt 64 KB (hơn 1000 người) sẽ bị cắt bớt.
 
 ## Hàm dùng chung với C
 
@@ -117,14 +129,14 @@ nhưng protocol luôn đúng.
 | `db_close_pending_request(event, user)` | số yêu cầu đã đóng; -1 lỗi |
 | `db_handle()` | kết nối `sqlite3 *` để C truy vấn bảng `invitations` |
 
-C cài đặt thật `db_has_pending_invite` và `db_close_pending_invitation` rồi xoá
-`src/db/db_invites_stub.c`.
+Ngược lại, B gọi `db_has_pending_invite` và `db_close_pending_invitation` của C
+trong `src/db/invitations.c`.
 
 ## Kết quả kiểm thử
 
-- `make test`: protocol 48/48, SHA-256 4/4.
-- `smoke_test.py` của A: 29/29 trên CSDL thật.
-- `test_b.py`: 68/68, gồm mọi mã lỗi ở trên, NOTI `NEW_REQUEST` và
+- `make test`: protocol 51/51, SHA-256 4/4.
+- `smoke_test.py` của A: 30/30 trên CSDL thật.
+- `test_b.py`: 98/98, gồm mọi mã lỗi ở trên, thông báo lỗi có dấu, NOTI `NEW_REQUEST` và
   `REQUEST_ACCEPTED`, danh sách vượt 64 KB.
 - Khởi động lại server vẫn đăng nhập được và thấy dữ liệu cũ.
 - Build với `-fsanitize=address,undefined` chạy cả hai bộ test: 0 lỗi, 0 rò rỉ.

@@ -2,7 +2,7 @@
 
 ## Phạm vi thực hiện
 
-Thành viên C phụ trách hệ thống lời mời và chương trình client. Phía server cung cấp ba lệnh INVITE, LIST_INVITES và ACCEPT_INVITE. Phía client cung cấp giao diện dòng lệnh cho toàn bộ 13 lệnh của hệ thống, dùng chung giao thức văn bản UTF-8 với server. Ngoài mã nguồn, phần C có mock server độc lập, các bộ kiểm thử lời mời và client, cùng kịch bản tích hợp nhiều người dùng.
+Thành viên C phụ trách hệ thống lời mời và chương trình client. Phía server cung cấp bốn lệnh INVITE, LIST_INVITES, ACCEPT_INVITE và DECLINE_INVITE. Phía client cung cấp giao diện dòng lệnh cho toàn bộ 15 lệnh của hệ thống, dùng chung giao thức văn bản UTF-8 với server. Ngoài mã nguồn, phần C có mock server độc lập, các bộ kiểm thử lời mời và client, cùng kịch bản tích hợp nhiều người dùng.
 
 ## Thiết kế dữ liệu và nghiệp vụ lời mời
 
@@ -24,22 +24,22 @@ Trước khi gửi, client kiểm tra số lượng trường, ID nguyên dươn
 
 ## Kiểm thử và kết quả
 
-Mock server hỗ trợ fixture của đủ 13 lệnh, tuỳ chọn gửi dữ liệu thành các đoạn nhỏ và thông báo định kỳ. Mock giúp kiểm tra client khi chưa có đầy đủ chức năng server; kiểm thử tích hợp sau đó sử dụng server C và SQLite thật.
+Mock server hỗ trợ fixture của đủ 15 lệnh, tuỳ chọn gửi dữ liệu thành các đoạn nhỏ và thông báo định kỳ. Mock giúp kiểm tra client khi chưa có đầy đủ chức năng server; kiểm thử tích hợp sau đó sử dụng server C và SQLite thật.
 
-Mười test lời mời kiểm tra phân quyền, dữ liệu sai, lời mời trùng, trạng thái đã xử lý, dữ liệu tồn tại qua khởi động lại, đóng chéo lời mời/yêu cầu, thao tác đồng thời, rollback và demo bằng ba client thật. Năm test client kiểm tra đủ lệnh, thông báo khi chờ stdin/phản hồi, thứ tự gửi lệnh, trường mô tả rỗng, dữ liệu chia nhỏ theo byte và phản hồi lỗi. Các bộ kiểm thử này đều đạt trên Ubuntu/WSL ngày 09/12/2026. Bộ kiểm thử hồi quy A/B cũng đạt: 30 kiểm tra smoke và 68 kiểm tra chức năng B; protocol đạt 51 kiểm tra và SHA-256 đạt 4 kiểm tra.
+Chín test lời mời kiểm tra phân quyền, dữ liệu sai, lời mời trùng, trạng thái đã xử lý, dữ liệu tồn tại qua khởi động lại, đóng chéo lời mời/yêu cầu, thao tác đồng thời, rollback và demo bằng ba client thật. Năm test client kiểm tra đủ lệnh, thông báo khi chờ stdin/phản hồi, thứ tự gửi lệnh, trường mô tả rỗng, dữ liệu chia nhỏ theo byte và phản hồi lỗi. Mười bốn test giới hạn kiểm tra giữ kết nối, phân trang, từ chối lời mời và quá nhiều kết nối. Các bộ kiểm thử này đều đạt trên Ubuntu/WSL ngày 17/12/2026. Bộ kiểm thử hồi quy A/B cũng đạt: 30 kiểm tra smoke và 98 kiểm tra chức năng B; protocol đạt 51 kiểm tra và SHA-256 đạt 4 kiểm tra.
 
 Demo tích hợp thể hiện An tạo sự kiện và mời Bình, Bình chấp nhận, Chi gửi yêu cầu tham gia và An duyệt. Bốn loại NOTI xuất hiện ở đúng người nhận, và CSDL cuối cùng có ba thành viên. Đây cũng là luồng kiểm thử tự động dùng ba tiến trình client thật.
 
 ## Giới hạn
 
-Giao diện hiện tại là CLI nhập lệnh theo protocol. Cơ chế mã hóa đường truyền và các lệnh từ chối là phần mở rộng ngoài phạm vi bắt buộc. Theo giới hạn buffer chung hiện tại, LIST_INVITES quá 64 KiB trả lỗi 500 hoàn chỉnh thay vì phản hồi thiếu dòng; có thể bổ sung phân trang khi nhóm mở rộng protocol. Các phép đo và kiểm thử trên xác nhận môi trường đã chạy, chưa thay thế kiểm thử thực tế trên nhiều máy trong mạng LAN.
+Hệ thống có client CLI nhập lệnh theo protocol và client giao diện Qt. Đường truyền chưa mã hóa nên mật khẩu đi qua mạng ở dạng rõ. Các lệnh danh sách đã phân trang 100 dòng; riêng danh sách thành viên trong EVENT_DETAIL chưa phân trang. Các phép đo và kiểm thử trên xác nhận môi trường đã chạy, chưa thay thế kiểm thử thực tế trên nhiều máy trong mạng LAN.
 
 ## Nội dung thuyết trình phần C
 
 ### Trang 1 — Phạm vi và kết quả
 
-- Ba lệnh lời mời, bảng invitations và tích hợp với A/B.
-- Client CLI cho đủ 13 lệnh.
+- Bốn lệnh lời mời, bảng invitations và tích hợp với A/B.
+- Client CLI cho đủ 15 lệnh.
 - Mock server, kiểm thử riêng và demo ba client thật.
 
 Lời trình bày: “Phần C nối luồng lời mời ở server với trải nghiệm sử dụng toàn hệ thống. Client nhận được thông báo ngay cả khi người dùng đang gõ hoặc chờ kết quả.”
@@ -70,7 +70,7 @@ Lời trình bày: “TCP không bảo toàn ranh giới message. Client ghép d
 
 ### Trang 5 — Kiểm thử
 
-- 10 test tích hợp lời mời, 5 test client đạt.
+- 9 test tích hợp lời mời, 5 test client, 14 test giới hạn đạt.
 - Mock chia nhỏ UTF-8, NOTI khi chưa Enter và khi đang chờ phản hồi.
 - Gây lỗi helper/COMMIT để kiểm tra rollback và không phát NOTI sớm.
 - Hồi quy A/B đạt, bao gồm 60 client đồng thời trong smoke test.
@@ -82,6 +82,6 @@ Lời trình bày: “Ngoài đường chạy thành công, kiểm thử tập t
 - An mời Bình; Bình nhận NOTI và chấp nhận.
 - Chi xin tham gia; An nhận NOTI và duyệt.
 - Xem sự kiện có đủ ba thành viên; thử chấp nhận lại để thấy 410.
-- Hướng phát triển: giao diện menu/GUI, phân trang và từ chối lời mời.
+- Hướng phát triển: mã hóa đường truyền, từ chối yêu cầu tham gia, sửa và xoá sự kiện.
 
 Lời trình bày: “Demo kết hợp phần mạng của A, nghiệp vụ của B và lời mời/client của C. Kết quả cuối được xác nhận từ giao diện lẫn bảng thành viên trong SQLite.”

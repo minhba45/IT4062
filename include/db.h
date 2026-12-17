@@ -107,9 +107,12 @@ typedef int (*EventRowFn)(const EventRow *row, void *ctx);
 typedef int (*MemberRowFn)(const MemberRow *row, void *ctx);
 typedef int (*RequestRowFn)(const RequestRow *row, void *ctx);
 
-/* Cac ham duyet tra 0 neu ok, -1 neu loi. */
-int db_list_events(EventRowFn fn, void *ctx);                  /* theo start_time */
-int db_list_my_events(int user_id, EventRowFn fn, void *ctx);  /* theo start_time */
+/*
+ * Cac ham duyet tra 0 neu ok, -1 neu loi. Danh sach phan trang: moi lan toi da
+ * PROTO_PAGE_SIZE dong, bat dau ngay sau phan tu co ID la after (0 = tu dau).
+ */
+int db_list_events(int after, EventRowFn fn, void *ctx);  /* theo start_time, tu hom nay */
+int db_list_my_events(int user_id, int after, EventRowFn fn, void *ctx); /* theo start_time */
 int db_list_members(int event_id, MemberRowFn fn, void *ctx);  /* OWNER truoc     */
 
 /* --- B dung noi bo: yeu cau tham gia --------------------------------- */
@@ -136,7 +139,7 @@ int db_get_request(int request_id, JoinRequest *out);
  */
 int db_accept_request(int request_id);
 
-/* Yeu cau dang cho gui toi cac su kien owner_id lam chu, theo thoi diem gui. */
-int db_list_requests_for_owner(int owner_id, RequestRowFn fn, void *ctx);
+/* Yeu cau dang cho gui toi cac su kien owner_id lam chu, theo request_id. */
+int db_list_requests_for_owner(int owner_id, int after, RequestRowFn fn, void *ctx);
 
 #endif /* DB_H */

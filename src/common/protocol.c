@@ -240,3 +240,9 @@ int proto_parse_id(const char *s, int *out)
     *out = (int)v;
     return 0;
 }
+
+int proto_parse_after(const Request *req, int *after)
+{
+    *after = 0;
+    return req->argc == 0 ? 0 : proto_parse_id(req->args[0], after);
+}

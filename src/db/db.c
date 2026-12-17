@@ -17,6 +17,16 @@ static sqlite3 *g_db;
 
 #define NOW_SQL "strftime('%Y-%m-%d %H:%M', 'now', 'localtime')"
 
+/*
+ * Trang tiep theo cua danh sach su kien xep theo (start_time, event_id).
+ * ?1 la event_id cuoi trang truoc, 0 neu la trang dau. Dung con tro thay cho
+ * OFFSET de su kien them vao giua hai lan goi khong lam trung hay sot dong.
+ */
+#define AFTER_EVENT_SQL                                          \
+    " (?1 = 0 OR (e.start_time, e.event_id) >"                   \
+    "  (SELECT start_time, event_id FROM events WHERE event_id = ?1))" \
+    " ORDER BY e.start_time, e.event_id LIMIT ?2"
+
 /* Giong het sql/schema.sql. Sua mot ben thi sua ca ben kia. */
 static const char *SCHEMA_SQL =
     "CREATE TABLE IF NOT EXISTS users ("
@@ -353,15 +363,17 @@ int db_create_event(int owner_id, const char *name, const char *start_time,
     return event_id;
 }
 
-int db_list_events(EventRowFn fn, void *ctx)
+int db_list_events(int after, EventRowFn fn, void *ctx)
 {
     sqlite3_stmt *st;
     if (prepare(&st,
                 "SELECT e.event_id, e.name, e.start_time, e.location, u.username,"
                 "       (SELECT COUNT(*) FROM event_members m WHERE m.event_id = e.event_id)"
                 "  FROM events e JOIN users u ON u.user_id = e.owner_id"
-                " ORDER BY e.start_time, e.event_id") < 0)
+                " WHERE e.start_time >= date('now', 'localtime') AND" AFTER_EVENT_SQL) < 0)
         return -1;
+    sqlite3_bind_int(st, 1, after);
+    sqlite3_bind_int(st, 2, PROTO_PAGE_SIZE);
 
     int rc;
     while ((rc = sqlite3_step(st)) == SQLITE_ROW) {
@@ -385,16 +397,17 @@ int db_list_events(EventRowFn fn, void *ctx)
     return rc == SQLITE_DONE ? 0 : -1;
 }
 
-int db_list_my_events(int user_id, EventRowFn fn, void *ctx)
+int db_list_my_events(int user_id, int after, EventRowFn fn, void *ctx)
 {
     sqlite3_stmt *st;
     if (prepare(&st,
                 "SELECT e.event_id, e.name, e.start_time, e.location, m.role"
                 "  FROM event_members m JOIN events e ON e.event_id = m.event_id"
-                " WHERE m.user_id = ?"
-                " ORDER BY e.start_time, e.event_id") < 0)
+                " WHERE m.user_id = ?3 AND" AFTER_EVENT_SQL) < 0)
         return -1;
-    sqlite3_bind_int(st, 1, user_id);
+    sqlite3_bind_int(st, 1, after);
+    sqlite3_bind_int(st, 2, PROTO_PAGE_SIZE);
+    sqlite3_bind_int(st, 3, user_id);
 
     int rc;
     while ((rc = sqlite3_step(st)) == SQLITE_ROW) {
@@ -559,7 +572,7 @@ fail:
     return -1;
 }
 
-int db_list_requests_for_owner(int owner_id, RequestRowFn fn, void *ctx)
+int db_list_requests_for_owner(int owner_id, int after, RequestRowFn fn, void *ctx)
 {
     sqlite3_stmt *st;
     if (prepare(&st,
@@ -567,10 +580,12 @@ int db_list_requests_for_owner(int owner_id, RequestRowFn fn, void *ctx)
                 "  FROM join_requests r"
                 "  JOIN events e ON e.event_id = r.event_id"
                 "  JOIN users u  ON u.user_id  = r.user_id"
-                " WHERE e.owner_id = ? AND r.status = 'PENDING'"
-                " ORDER BY r.created_at, r.request_id") < 0)
+                " WHERE e.owner_id = ? AND r.status = 'PENDING' AND r.request_id > ?"
+                " ORDER BY r.request_id LIMIT ?") < 0)
         return -1;
     sqlite3_bind_int(st, 1, owner_id);
+    sqlite3_bind_int(st, 2, after);
+    sqlite3_bind_int(st, 3, PROTO_PAGE_SIZE);
 
     int rc;
     while ((rc = sqlite3_step(st)) == SQLITE_ROW) {

@@ -54,8 +54,9 @@ static int count_value(const char *s, int *value)
 }
 
 /* NOTI never consumes a response header or an ITEM/MEMBER count. */
-static int receive_line(char *line, const char *command, int *waiting, int *remaining)
+static int receive_line(char *line, const char *command, int quiet, int *waiting, int *remaining)
 {
+    static int rows; /* ITEM count announced by the current header */
     char original[PROTO_MAX_LINE+1];
     snprintf(original,sizeof original,"%s",line);
     Request r;
@@ -66,6 +67,7 @@ static int receive_line(char *line, const char *command, int *waiting, int *rema
         if (r.argc && (!strcmp(r.args[0],"NEW_INVITE") || !strcmp(r.args[0],"INVITE_ACCEPTED") ||
                       !strcmp(r.args[0],"NEW_REQUEST"))) fields=5;
         else if (r.argc && !strcmp(r.args[0],"REQUEST_ACCEPTED")) fields=4;
+        else if (r.argc && !strcmp(r.args[0],"IDLE_TIMEOUT")) fields=2;
         if (!fields || r.argc!=fields) return -1;
         printf("[Thông báo] %s\n",original);
         return 0;
@@ -84,6 +86,7 @@ static int receive_line(char *line, const char *command, int *waiting, int *rema
         } else if (code==200 || code==201) {
             if (!strncmp(command,"LIST_",5)) {
                 if (code!=200 || r.argc!=1 || count_value(r.args[0],remaining)<0) return -1;
+                rows=*remaining;
             } else if (!strcmp(command,"EVENT_DETAIL")) {
                 if (code!=200 || r.argc!=7 || count_value(r.args[6],remaining)<0) return -1;
             } else if (!strcmp(command,"LOGIN")) {
@@ -91,8 +94,13 @@ static int receive_line(char *line, const char *command, int *waiting, int *rema
             } else if (r.argc!=1) return -1;
         } else return -1;
     }
-    puts(original);
-    if (!*remaining) *waiting=0;
+    if (!quiet) puts(original);
+    if (!*remaining) {
+        *waiting=0;
+        /* A full page may not be the last one: show the command for the next. */
+        if (!strcmp(r.cmd,"ITEM") && rows==PROTO_PAGE_SIZE)
+            printf("[Còn tiếp] %s|%s\n",command,r.args[0]);
+    }
     return 0;
 }
 
@@ -116,14 +124,24 @@ int main(int argc, char **argv)
     if (interactive) { client_help(stdout); fputs("> ",stdout); }
     char input[PROTO_MAX_LINE],sendbuf[PROTO_MAX_LINE],command[32]="";
     size_t input_len=0,send_len=0,sent=0;
-    int dropping=0;
-    long long deadline=0;
+    int dropping=0,quiet=0,ping=client_ping_interval_ms();
+    long long deadline=0,last_sent=milliseconds();
     LineBuffer incoming; lb_init(&incoming);
     for (;;) {
         int timeout=-1;
         if (waiting) {
             long long left=deadline-milliseconds();
             if (left<=0) { fputs("Hết thời gian chờ phản hồi\n",stderr); status=1; break; }
+            timeout=(int)left;
+        } else if (ping) {
+            /* Idle user: PING so the server does not close the connection. */
+            long long left=last_sent+ping-milliseconds();
+            if (left<=0) {
+                strcpy(command,"PING"); memcpy(sendbuf,"PING\n",5);
+                send_len=5; sent=0; waiting=1; remaining=0; quiet=1;
+                last_sent=milliseconds(); deadline=last_sent+30000;
+                continue;
+            }
             timeout=(int)left;
         }
         struct pollfd fds[2]={{.fd=fd,.events=POLLIN|(sent<send_len ? POLLOUT : 0)},
@@ -148,10 +166,11 @@ int main(int argc, char **argv)
                     off+=lb_feed(&incoming,buf+off,(size_t)n-off);
                     char line[PROTO_MAX_LINE+1];
                     while ((rc=lb_next(&incoming,line,sizeof line))!=0) {
-                        if (rc<0 || receive_line(line,command,&waiting,&remaining)<0) {
+                        if (rc<0 || receive_line(line,command,quiet,&waiting,&remaining)<0) {
                             fputs("Phản hồi server không đúng giao thức\n",stderr); status=1; goto done;
                         }
-                        if (!waiting && interactive) fputs("> ",stdout);
+                        if (!waiting && interactive && !quiet) fputs("> ",stdout);
+                        if (!waiting) quiet=0;
                     }
                 }
             }
@@ -176,7 +195,7 @@ int main(int argc, char **argv)
                     else {
                         memcpy(sendbuf,input,input_len); sendbuf[input_len]='\n';
                         send_len=input_len+1; sent=0; waiting=1; remaining=0;
-                        deadline=milliseconds()+30000;
+                        last_sent=milliseconds(); deadline=last_sent+30000;
                     }
                 }
                 input_len=0; dropping=0;

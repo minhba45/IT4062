@@ -18,12 +18,13 @@ make gui
 ./bin/client_gui [host=127.0.0.1] [port=5500]
 ```
 
-Nhập `HELP` trong client để xem đủ 13 lệnh, `QUIT` để thoát. Trên Windows,
+Nhập `HELP` trong client để xem đủ 15 lệnh, `QUIT` để thoát. Trên Windows,
 chạy các lệnh build và chương trình trong Ubuntu/WSL (server dùng epoll).
 
 ```bash
 make test                 # protocol + SHA-256
 make test-c               # lời mời + client + demo 3 client thật
+make test-limits          # giữ kết nối, phân trang, từ chối lời mời, giới hạn kết nối
 make test-integration     # kiểm thử socket A/B, tự mở server với CSDL tạm
 python3 tests/mock_server.py --port 5600 --fragment --notify
 ./bin/client localhost 5600

@@ -19,6 +19,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/epoll.h>
+#include <sys/resource.h>
 #include <sys/socket.h>
 #include <time.h>
 #include <unistd.h>
@@ -33,6 +34,9 @@ Client g_clients[MAX_CLIENTS];
 
 static int g_epfd      = -1;
 static int g_listen_fd = -1;
+
+static int g_fd_limit     = MAX_CLIENTS; /* tu choi client co fd >= muc nay */
+static int g_idle_timeout = IDLE_TIMEOUT_SEC;
 
 static volatile sig_atomic_t g_stop = 0;
 
@@ -90,6 +94,29 @@ static int make_listen_socket(int port)
         return -1;
     }
     return fd;
+}
+
+/*
+ * Chua lai FD_RESERVE fd cho server. Neu de client dung het fd thi accept()
+ * tra EMFILE, ket noi van nam trong hang doi va epoll bao lien tuc lam CPU
+ * 100%, dong thoi SQLite khong mo duoc file journal.
+ */
+static void setup_fd_limit(void)
+{
+    struct rlimit rl;
+    if (getrlimit(RLIMIT_NOFILE, &rl) < 0)
+        return;
+
+    rlim_t want = MAX_CLIENTS + FD_RESERVE;
+    if (rl.rlim_cur < want) {
+        rl.rlim_cur = rl.rlim_max < want ? rl.rlim_max : want;
+        if (setrlimit(RLIMIT_NOFILE, &rl) < 0)
+            log_warn("setrlimit(NOFILE): %s", strerror(errno));
+        getrlimit(RLIMIT_NOFILE, &rl);
+    }
+    if (rl.rlim_cur < want)
+        g_fd_limit = (int)rl.rlim_cur - FD_RESERVE;
+    log_info("nhan client co fd < %d", g_fd_limit);
 }
 
 /* Chi goi epoll_ctl khi tap co thuc su doi. */
@@ -256,11 +283,11 @@ static void accept_new(void)
             return;
         }
 
-        if (fd >= MAX_CLIENTS) {
-            const char *msg = "500|Server qua tai\n";
+        if (fd >= g_fd_limit) {
+            const char *msg = "500|Server quá tải\n";
             send(fd, msg, strlen(msg), MSG_NOSIGNAL);
             close(fd);
-            log_warn("tu choi ket noi: fd %d vuot MAX_CLIENTS", fd);
+            log_warn("tu choi ket noi: fd %d vuot gioi han %d", fd, g_fd_limit);
             continue;
         }
 
@@ -321,7 +348,7 @@ static void drain_lines(Client *c)
             return;
 
         if (r < 0) {
-            int n = proto_error(out, sizeof out, RES_BAD_REQUEST, "Dong qua dai");
+            int n = proto_error(out, sizeof out, RES_BAD_REQUEST, "Dòng quá dài");
             if (client_queue(c, out, (size_t)n) < 0)
                 return;
             continue;
@@ -334,7 +361,7 @@ static void drain_lines(Client *c)
 
         int n = dispatch(&c->sess, line, out, sizeof out);
         if (n <= 0)
-            n = proto_error(out, sizeof out, RES_SERVER_ERROR, "Loi server");
+            n = proto_error(out, sizeof out, RES_SERVER_ERROR, "Lỗi server");
 
         if (client_queue(c, out, (size_t)n) < 0)
             return; /* client da bi dong */
@@ -396,11 +423,14 @@ static void sweep_idle(void)
         Client *c = &g_clients[fd];
         if (!c->in_use)
             continue;
-        if (now - c->last_active < IDLE_TIMEOUT_SEC)
+        if (now - c->last_active < g_idle_timeout)
             continue;
 
-        const char *msg = "500|Ket noi im lang qua lau\n";
-        send(c->fd, msg, strlen(msg), MSG_NOSIGNAL);
+        /* NOTI vi day khong phai phan hoi cua lenh nao. Con du lieu gui do
+         * dang thi thoi, tranh chen vao giua mot dong. */
+        const char *msg = "NOTI|IDLE_TIMEOUT|Ngắt kết nối vì im lặng quá lâu\n";
+        if (c->out.len == 0)
+            send(c->fd, msg, strlen(msg), MSG_NOSIGNAL);
         client_close(c, "qua thoi gian cho");
     }
 }
@@ -427,6 +457,11 @@ int server_run(int port)
         g_clients[i].fd           = -1;
         g_clients[i].sess.user_id = -1;
     }
+
+    const char *idle = getenv("IDLE_TIMEOUT_SEC");
+    if (idle != NULL && atoi(idle) > 0)
+        g_idle_timeout = atoi(idle);
+    setup_fd_limit();
 
     g_listen_fd = make_listen_socket(port);
     if (g_listen_fd < 0)
