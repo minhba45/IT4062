@@ -97,14 +97,14 @@ int handle_register(Session *s, const Request *req, char *out, size_t cap)
 
     if (!proto_valid_username(username))
         return proto_error(out, cap, RES_BAD_REQUEST,
-                           "Ten dang nhap phai dai 3-32 ky tu, chi gom chu, so va _");
+                           "Tên đăng nhập phải dài 3-32 ký tự, chỉ gồm chữ không dấu, số và _");
     if (!proto_valid_password(password))
-        return proto_error(out, cap, RES_BAD_REQUEST, "Mat khau phai dai 6-64 byte");
+        return proto_error(out, cap, RES_BAD_REQUEST, "Mật khẩu phải dài 6-64 byte");
 
     uint8_t salt[SALT_LEN];
     if (random_bytes(salt, sizeof salt) < 0) {
         log_error("khong doc duoc /dev/urandom");
-        return proto_error(out, cap, RES_SERVER_ERROR, "Loi server");
+        return proto_error(out, cap, RES_SERVER_ERROR, "Lỗi server");
     }
 
     char salt_hex[2 * SALT_LEN + 1];
@@ -114,12 +114,12 @@ int handle_register(Session *s, const Request *req, char *out, size_t cap)
 
     int user_id = db_create_user(username, hash_hex, salt_hex);
     if (user_id < 0)
-        return proto_error(out, cap, RES_SERVER_ERROR, "Loi CSDL");
+        return proto_error(out, cap, RES_SERVER_ERROR, "Lỗi cơ sở dữ liệu");
     if (user_id == 0)
-        return proto_error(out, cap, RES_CONFLICT, "Ten dang nhap da ton tai");
+        return proto_error(out, cap, RES_CONFLICT, "Tên đăng nhập đã tồn tại");
 
     log_info("dang ky tai khoan '%s' (user_id %d)", username, user_id);
-    return proto_error(out, cap, RES_CREATED, "Dang ky thanh cong");
+    return proto_error(out, cap, RES_CREATED, "Đăng ký thành công");
 }
 
 int handle_login(Session *s, const Request *req, char *out, size_t cap)
@@ -128,19 +128,19 @@ int handle_login(Session *s, const Request *req, char *out, size_t cap)
     const char *password = req->args[1];
 
     if (s->user_id >= 0)
-        return proto_error(out, cap, RES_ALREADY_LOGIN, "Phien nay da dang nhap");
+        return proto_error(out, cap, RES_ALREADY_LOGIN, "Phiên này đã đăng nhập");
 
     /* Sai dinh dang thi chac chan khong co tai khoan nao khop. */
     if (!proto_valid_username(username) || !proto_valid_password(password))
         return proto_error(out, cap, RES_BAD_REQUEST,
-                           "Ten dang nhap hoac mat khau sai dinh dang");
+                           "Tên đăng nhập hoặc mật khẩu sai định dạng");
 
     int  user_id;
     char stored_hash[SHA256_HEX_LEN + 1];
     char salt_hex[2 * SALT_LEN + 1];
     int  found = db_get_user_auth(username, &user_id, stored_hash, salt_hex);
     if (found < 0)
-        return proto_error(out, cap, RES_SERVER_ERROR, "Loi CSDL");
+        return proto_error(out, cap, RES_SERVER_ERROR, "Lỗi cơ sở dữ liệu");
 
     int ok = 0;
     if (found == 1) {
@@ -149,7 +149,7 @@ int handle_login(Session *s, const Request *req, char *out, size_t cap)
         char    hash_hex[SHA256_HEX_LEN + 1];
         if (salt_len < 0) {
             log_error("salt hong cua user_id %d", user_id);
-            return proto_error(out, cap, RES_SERVER_ERROR, "Loi CSDL");
+            return proto_error(out, cap, RES_SERVER_ERROR, "Lỗi cơ sở dữ liệu");
         }
         hash_password(salt, (size_t)salt_len, password, hash_hex);
         ok = strlen(stored_hash) == SHA256_HEX_LEN &&
@@ -158,10 +158,10 @@ int handle_login(Session *s, const Request *req, char *out, size_t cap)
 
     /* Khong noi ro sai ten hay sai mat khau. */
     if (!ok)
-        return proto_error(out, cap, RES_BAD_CREDS, "Sai ten dang nhap hoac mat khau");
+        return proto_error(out, cap, RES_BAD_CREDS, "Sai tên đăng nhập hoặc mật khẩu");
 
     if (session_login(s, user_id, username) < 0)
-        return proto_error(out, cap, RES_ALREADY_LOGIN, "Tai khoan dang dang nhap o noi khac");
+        return proto_error(out, cap, RES_ALREADY_LOGIN, "Tài khoản đang đăng nhập ở nơi khác");
 
     return proto_appendf(out, cap, 0, "%d|%d|%s\n", RES_OK, user_id, username);
 }

@@ -21,8 +21,9 @@ static void usage(const char *prog)
             "  cong            mac dinh %d\n"
             "  duong_dan_csdl  mac dinh events.db\n"
             "Bien moi truong:\n"
-            "  LOG_LEVEL=0..3  0 error, 1 warn, 2 info (mac dinh), 3 debug\n",
-            prog, DEFAULT_PORT);
+            "  LOG_LEVEL=0..3  0 error, 1 warn, 2 info (mac dinh), 3 debug\n"
+            "  IDLE_TIMEOUT_SEC=n  dong ket noi im lang qua n giay (mac dinh %d)\n",
+            prog, DEFAULT_PORT, IDLE_TIMEOUT_SEC);
 }
 
 int main(int argc, char **argv)

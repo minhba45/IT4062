@@ -21,6 +21,10 @@ Connection::Connection(QObject *parent) : QObject(parent)
     timeout_.setSingleShot(true);
     connect(&timeout_, &QTimer::timeout, this,
             [this] { fail(QStringLiteral("Hết thời gian chờ phản hồi từ server")); });
+    connect(&ping_, &QTimer::timeout, this, [this] {
+        if (!busy_)
+            request({"PING"}, nullptr);
+    });
 }
 
 Connection::~Connection()
@@ -94,18 +98,22 @@ QString Connection::open(const QString &host, const QString &port)
     outgoing_.clear();
     sent_ = 0;
     busy_ = false;
+    queue_.clear(); /* bo lenh con sot cua phien truoc, vi du bam Dang xuat 2 lan */
 
     readNotifier_ = new QSocketNotifier(fd_, QSocketNotifier::Read, this);
     connect(readNotifier_, &QSocketNotifier::activated, this, &Connection::onReadable);
     writeNotifier_ = new QSocketNotifier(fd_, QSocketNotifier::Write, this);
     writeNotifier_->setEnabled(false);
     connect(writeNotifier_, &QSocketNotifier::activated, this, &Connection::onWritable);
+    if (int interval = client_ping_interval_ms())
+        ping_.start(interval);
     return QString();
 }
 
 void Connection::close()
 {
     timeout_.stop();
+    ping_.stop();
     delete readNotifier_;
     delete writeNotifier_;
     readNotifier_ = writeNotifier_ = nullptr;
@@ -158,6 +166,22 @@ void Connection::request(const QStringList &fields, ResponseHandler handler)
 
     queue_.enqueue({line + '\n', QString::fromLatin1(command), std::move(handler)});
     startNext();
+}
+
+void Connection::requestAll(const QString &command, ResponseHandler handler, const Response &sofar)
+{
+    QStringList fields{command};
+    if (!sofar.rows.isEmpty())
+        fields << sofar.rows.last().value(0); /* ID cuoi trang truoc */
+    request(fields, [this, command, handler, sofar](const Response &r) {
+        if (!r.ok())
+            return handler(r);
+        Response all = r;
+        all.rows = sofar.rows + r.rows;
+        if (r.rows.size() == PROTO_PAGE_SIZE)
+            return requestAll(command, handler, all);
+        handler(all);
+    });
 }
 
 void Connection::startNext()
@@ -237,6 +261,8 @@ void Connection::handleLine(const QByteArray &line)
     const QString head = parts.takeFirst();
 
     if (head == QLatin1String("NOTI")) {
+        if (parts.value(0) == QLatin1String("IDLE_TIMEOUT"))
+            return fail(QStringLiteral("Server đã ngắt kết nối vì không hoạt động quá lâu"));
         if (!parts.isEmpty())
             emit notification(parts);
         return;

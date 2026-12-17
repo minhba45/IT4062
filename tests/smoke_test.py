@@ -172,7 +172,7 @@ def test_notification():
     binh.ask("LOGIN|binh|123456")
 
     # An moi Binh, Binh dang online nen phai nhan NOTI ngay
-    created = an.ask("CREATE_EVENT|Hop lop|2026-12-20 18:00|Ha Noi|")
+    created = an.ask("CREATE_EVENT|Hop lop|2035-12-20 18:00|Ha Noi|")
     check(created.startswith("201|"), "tao su kien cho test loi moi")
     event_id = created.split("|")[1]
     r = an.ask(f"INVITE|{event_id}|binh")

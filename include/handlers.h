@@ -34,6 +34,7 @@ int handle_accept_request(Session *s, const Request *req, char *out, size_t cap)
 int handle_invite(Session *s, const Request *req, char *out, size_t cap);
 int handle_list_invites(Session *s, const Request *req, char *out, size_t cap);
 int handle_accept_invite(Session *s, const Request *req, char *out, size_t cap);
+int handle_decline_invite(Session *s, const Request *req, char *out, size_t cap);
 
 /* --- A: dispatcher --------------------------------------------------- */
 /*

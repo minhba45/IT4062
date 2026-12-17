@@ -30,7 +30,7 @@ SERVER_OBJ := $(SERVER_SRC:.c=.o)
 CLIENT_SRC := $(SRC_COMMON) $(SRC_CLIENT)
 CLIENT_OBJ := $(CLIENT_SRC:.c=.o)
 
-.PHONY: all server client gui test test-c test-integration run debug clean
+.PHONY: all server client gui test test-c test-limits test-integration run debug clean
 
 all: server client
 
@@ -59,6 +59,9 @@ test-c: all
 	python3 tests/test_c.py
 	python3 tests/test_client.py
 
+test-limits: all
+	python3 tests/test_limits.py
+
 test-integration: all
 	python3 tests/test_integration.py
 
@@ -76,10 +79,13 @@ run: bin/server
 debug: bin/server
 	LOG_LEVEL=3 ./bin/server $(PORT) $(DB)
 
+# -MMD ghi lai cac file .h da dung, de sua .h thi bien dich lai dung file .c
 %.o: %.c
-	$(CC) $(CFLAGS) -c -o $@ $<
+	$(CC) $(CFLAGS) -MMD -MP -c -o $@ $<
+
+-include $(SERVER_OBJ:.o=.d) $(CLIENT_OBJ:.o=.d)
 
 clean:
-	rm -f $(SERVER_OBJ) $(CLIENT_OBJ) bin/server bin/client bin/test_protocol bin/test_sha256 bin/client_gui
+	rm -f $(SERVER_OBJ) $(CLIENT_OBJ) $(SERVER_OBJ:.o=.d) $(CLIENT_OBJ:.o=.d) bin/server bin/client bin/test_protocol bin/test_sha256 bin/client_gui
 	rm -rf build
 	@echo "Da don sach"

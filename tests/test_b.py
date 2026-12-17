@@ -111,7 +111,7 @@ def test_register_login():
     print("REGISTER, LOGIN")
     c = Client()
     name = user("dk")
-    check(c.ask(f"REGISTER|{name}|matkhau123") == "201|Dang ky thanh cong", "dang ky -> 201")
+    check(c.ask(f"REGISTER|{name}|matkhau123") == "201|Đăng ký thành công", "dang ky -> 201")
     check(c.ask(f"REGISTER|{name}|khac123456").startswith("409|"), "trung username -> 409")
     check(c.ask("REGISTER|ab|matkhau123").startswith("400|"), "username 2 ky tu -> 400")
     check(c.ask("REGISTER|" + "a" * 33 + "|matkhau123").startswith("400|"),
@@ -170,6 +170,7 @@ def test_events():
         ("CREATE_EVENT|" + "x" * 101 + "|2030-12-20 18:00|Ha Noi|", "ten 101 byte"),
         ("CREATE_EVENT|A|2030-02-30 10:00|Ha Noi|", "ngay khong co that"),
         ("CREATE_EVENT|A|2030-12-20 24:00|Ha Noi|", "gio 24"),
+        ("CREATE_EVENT|A|2000-01-01 08:00|Ha Noi|", "thoi diem da qua"),
         ("CREATE_EVENT|A|20/12/2030 18:00|Ha Noi|", "sai dinh dang thoi diem"),
         ("CREATE_EVENT|A|2030-12-20 18:00||", "dia diem rong"),
         ("CREATE_EVENT|A|2030-12-20 18:00|" + "x" * 201 + "|", "dia diem 201 byte"),
@@ -282,6 +283,23 @@ def test_join_requests():
     chi.close()
 
 
+def test_messages_have_diacritics():
+    print("Thong bao loi la tieng Viet co dau")
+    c = login("dau")
+    ev = c.ask("CREATE_EVENT|A|2030-12-20 18:00|Ha Noi|").split("|")[1]
+    for line in ["SAI_LENH", "|", "EVENT_DETAIL", "x" * 3000, "REGISTER|a|123456", "REGISTER|abc|1",
+                 f"REGISTER|{c.name}|123456", f"REGISTER|moi_{TAG}|123456", f"LOGIN|{c.name}|123456",
+                 "CREATE_EVENT||2030-12-20 18:00|HN|", "CREATE_EVENT|A|x|HN|", "CREATE_EVENT|A|2000-01-01 08:00|HN|",
+                 "CREATE_EVENT|A|2030-12-20 18:00||", "CREATE_EVENT|A|2030-12-20 18:00|HN|" + "x" * 1001,
+                 "LIST_EVENTS|x", "LIST_MY_EVENTS|x", "LIST_REQUESTS|x", "LIST_INVITES|x",
+                 "EVENT_DETAIL|x", "EVENT_DETAIL|999999", "REQUEST_JOIN|x", "REQUEST_JOIN|999999",
+                 f"REQUEST_JOIN|{ev}", "ACCEPT_REQUEST|x", "ACCEPT_REQUEST|999999",
+                 "LOGOUT", "LOGIN|a|1", f"LOGIN|{c.name}|saimatkhau", "LIST_EVENTS"]:
+        r = c.ask(line)
+        check(r is not None and not r.isascii(), f"{line[:40]} -> {r}")
+    c.close()
+
+
 def test_big_list():
     print("Danh sach lon (vuot bo dem 64 KB)")
     c = login("nhieu")
@@ -312,6 +330,7 @@ def main():
     test_register_login()
     test_events()
     test_join_requests()
+    test_messages_have_diacritics()
     test_big_list()
 
     print(f"\nDat {passed}, that bai {failed}")

@@ -12,7 +12,8 @@ import time
 
 ARITY = dict(REGISTER=2, LOGIN=2, LOGOUT=0, CREATE_EVENT=4, LIST_EVENTS=0,
              LIST_MY_EVENTS=0, EVENT_DETAIL=1, REQUEST_JOIN=1, LIST_REQUESTS=0,
-             ACCEPT_REQUEST=1, INVITE=2, LIST_INVITES=0, ACCEPT_INVITE=1)
+             ACCEPT_REQUEST=1, INVITE=2, LIST_INVITES=0, ACCEPT_INVITE=1,
+             DECLINE_INVITE=1, PING=0)
 EVENT = "3|Họp lớp|2026-12-20 18:00|Hà Nội"
 
 
@@ -59,9 +60,9 @@ class MockHandler(socketserver.StreamRequestHandler):
                     self.send("400|UTF-8 không hợp lệ\n")
                     continue
                 command, args = fields[0], fields[1:]
-                if command not in ARITY or len(args) != ARITY[command]:
+                if command not in ARITY or not 0 <= len(args) - ARITY[command] <= command.startswith("LIST_"):
                     reply = "400|Lệnh không hợp lệ\n"
-                elif command not in ("REGISTER", "LOGIN") and self.username is None:
+                elif command not in ("REGISTER", "LOGIN", "PING") and self.username is None:
                     reply = "401|Chưa đăng nhập\n"
                 else:
                     reply = self.reply(command, args)
@@ -82,6 +83,10 @@ class MockHandler(socketserver.StreamRequestHandler):
         if command == "LOGOUT":
             self.username = None
             return "200|Đã đăng xuất\n"
+        if command == "PING":
+            return "200|PONG\n"
+        if command.startswith("LIST_") and args:
+            return "200|0\n"  # fixture chỉ có một trang
         if command == "LIST_EVENTS":
             return f"200|1\nITEM|{EVENT}|alice|2\n"
         if command == "LIST_MY_EVENTS":
@@ -93,7 +98,7 @@ class MockHandler(socketserver.StreamRequestHandler):
         if command == "LIST_INVITES":
             return ("200|1\nITEM|21|3|Họp lớp|alice|2026-12-01 08:40\n"
                     if self.invite_pending else "200|0\n")
-        if command == "ACCEPT_INVITE":
+        if command in ("ACCEPT_INVITE", "DECLINE_INVITE"):
             if not self.invite_pending:
                 return "410|Lời mời đã được xử lý\n"
             self.invite_pending = False

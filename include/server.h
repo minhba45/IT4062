@@ -12,7 +12,8 @@
 
 #define MAX_CLIENTS      1024        /* cung la gioi han fd           */
 #define DEFAULT_PORT     5500
-#define IDLE_TIMEOUT_SEC 600         /* dong ket noi im lang qua lau  */
+#define IDLE_TIMEOUT_SEC 600         /* doi bang bien moi truong cung ten */
+#define FD_RESERVE       32          /* fd danh cho epoll, SQLite, /dev/urandom */
 #define OUT_BUF_INIT     4096
 #define OUT_BUF_MAX      (1024 * 1024) /* hang doi gui toi da moi client */
 
