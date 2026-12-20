@@ -3,6 +3,7 @@
  * Nguoi phu trach: B
  */
 #include <string.h>
+#include <time.h>
 
 #include "db.h"
 #include "handlers.h"
@@ -22,6 +23,17 @@ static int len_between(const char *s, size_t lo, size_t hi)
     return n >= lo && n <= hi;
 }
 
+/* Thoi diem truoc phut hien tai. So sanh chuoi duoc vi dinh dang co dinh. */
+static int is_past(const char *start_time)
+{
+    char      now[DB_TIME_LEN + 1];
+    time_t    t = time(NULL);
+    struct tm tm;
+    localtime_r(&t, &tm);
+    strftime(now, sizeof now, "%Y-%m-%d %H:%M", &tm);
+    return strcmp(start_time, now) < 0;
+}
+
 int handle_create_event(Session *s, const Request *req, char *out, size_t cap)
 {
     const char *name        = req->args[0];
@@ -31,21 +43,23 @@ int handle_create_event(Session *s, const Request *req, char *out, size_t cap)
 
     for (int i = 0; i < 4; i++) {
         if (!proto_field_ok(req->args[i]))
-            return proto_error(out, cap, RES_BAD_REQUEST, "Du lieu chua ky tu khong hop le");
+            return proto_error(out, cap, RES_BAD_REQUEST, "Dữ liệu chứa ký tự không hợp lệ");
     }
     if (!len_between(name, 1, PROTO_NAME_MAX))
-        return proto_error(out, cap, RES_BAD_REQUEST, "Ten su kien phai dai 1-100 byte");
+        return proto_error(out, cap, RES_BAD_REQUEST, "Tên sự kiện phải dài 1-100 byte");
     if (!proto_valid_datetime(start_time))
         return proto_error(out, cap, RES_BAD_REQUEST,
-                           "Thoi diem phai co dang YYYY-MM-DD HH:MM va la ngay gio co that");
+                           "Thời điểm phải có dạng YYYY-MM-DD HH:MM và là ngày giờ có thật");
+    if (is_past(start_time))
+        return proto_error(out, cap, RES_BAD_REQUEST, "Thời điểm đã qua");
     if (!len_between(location, 1, PROTO_LOCATION_MAX))
-        return proto_error(out, cap, RES_BAD_REQUEST, "Dia diem phai dai 1-200 byte");
+        return proto_error(out, cap, RES_BAD_REQUEST, "Địa điểm phải dài 1-200 byte");
     if (!len_between(description, 0, PROTO_DESC_MAX))
-        return proto_error(out, cap, RES_BAD_REQUEST, "Mo ta toi da 1000 byte");
+        return proto_error(out, cap, RES_BAD_REQUEST, "Mô tả tối đa 1000 byte");
 
     int event_id = db_create_event(s->user_id, name, start_time, location, description);
     if (event_id < 0)
-        return proto_error(out, cap, RES_SERVER_ERROR, "Loi CSDL");
+        return proto_error(out, cap, RES_SERVER_ERROR, "Lỗi cơ sở dữ liệu");
 
     log_info("user %d tao su kien %d", s->user_id, event_id);
     return proto_appendf(out, cap, 0, "%d|%d\n", RES_CREATED, event_id);
@@ -63,14 +77,15 @@ static int add_event_item(const EventRow *r, void *ctx)
 int handle_list_events(Session *s, const Request *req, char *out, size_t cap)
 {
     (void)s;
-    (void)req;
+
+    int after;
+    if (proto_parse_after(req, &after) < 0)
+        return proto_error(out, cap, RES_BAD_REQUEST, "event_id không hợp lệ");
 
     ListOut l;
     list_begin(&l, out, cap, LIST_HEAD_RESERVE);
-    if (db_list_events(add_event_item, &l) < 0)
-        return proto_error(out, cap, RES_SERVER_ERROR, "Loi CSDL");
-    if (l.full)
-        log_warn("LIST_EVENTS bi cat con %d dong", l.count);
+    if (db_list_events(after, add_event_item, &l) < 0)
+        return proto_error(out, cap, RES_SERVER_ERROR, "Lỗi cơ sở dữ liệu");
     return list_finish(&l, "%d|%d\n", RES_OK, l.count);
 }
 
@@ -85,12 +100,14 @@ static int add_my_event_item(const EventRow *r, void *ctx)
 
 int handle_list_my_events(Session *s, const Request *req, char *out, size_t cap)
 {
-    (void)req;
+    int after;
+    if (proto_parse_after(req, &after) < 0)
+        return proto_error(out, cap, RES_BAD_REQUEST, "event_id không hợp lệ");
 
     ListOut l;
     list_begin(&l, out, cap, LIST_HEAD_RESERVE);
-    if (db_list_my_events(s->user_id, add_my_event_item, &l) < 0)
-        return proto_error(out, cap, RES_SERVER_ERROR, "Loi CSDL");
+    if (db_list_my_events(s->user_id, after, add_my_event_item, &l) < 0)
+        return proto_error(out, cap, RES_SERVER_ERROR, "Lỗi cơ sở dữ liệu");
     return list_finish(&l, "%d|%d\n", RES_OK, l.count);
 }
 
@@ -107,24 +124,24 @@ int handle_event_detail(Session *s, const Request *req, char *out, size_t cap)
 
     int event_id;
     if (proto_parse_id(req->args[0], &event_id) < 0)
-        return proto_error(out, cap, RES_BAD_REQUEST, "event_id khong hop le");
+        return proto_error(out, cap, RES_BAD_REQUEST, "event_id không hợp lệ");
 
     Event ev;
     int   rc = db_get_event(event_id, &ev);
     if (rc == -1)
-        return proto_error(out, cap, RES_NOT_FOUND, "Khong co su kien nay");
+        return proto_error(out, cap, RES_NOT_FOUND, "Không có sự kiện này");
     if (rc < 0)
-        return proto_error(out, cap, RES_SERVER_ERROR, "Loi CSDL");
+        return proto_error(out, cap, RES_SERVER_ERROR, "Lỗi cơ sở dữ liệu");
 
     ListOut l;
     list_begin(&l, out, cap, DETAIL_HEAD_RESERVE);
     if (db_list_members(event_id, add_member_item, &l) < 0)
-        return proto_error(out, cap, RES_SERVER_ERROR, "Loi CSDL");
+        return proto_error(out, cap, RES_SERVER_ERROR, "Lỗi cơ sở dữ liệu");
 
     /* 200|event_id|ten|thoi diem|dia diem|chu su kien|mo ta|so thanh vien */
     int n = list_finish(&l, "%d|%d|%s|%s|%s|%s|%s|%d\n", RES_OK, ev.event_id, ev.name,
                         ev.start_time, ev.location, ev.owner_name, ev.description, l.count);
     if (n < 0)
-        return proto_error(out, cap, RES_SERVER_ERROR, "Loi server");
+        return proto_error(out, cap, RES_SERVER_ERROR, "Lỗi server");
     return n;
 }

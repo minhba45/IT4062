@@ -33,6 +33,13 @@ extern "C" {
 /* Kich thuoc bo dem phan hoi cua mot lenh (phan hoi danh sach co nhieu dong). */
 #define PROTO_OUT_MAX (64 * 1024)
 
+/*
+ * So dong ITEM toi da moi lan goi LIST_*. Dong dai nhat (LIST_EVENTS) khoang
+ * 400 byte nen mot trang luon nam gon trong PROTO_OUT_MAX. Nhan du mot trang
+ * thi goi tiep "LIST_...|<ID o dong ITEM cuoi>" de lay trang sau.
+ */
+#define PROTO_PAGE_SIZE 100
+
 /* ------------------------------------------------------------------ */
 /* Ma phan hoi                                                         */
 /* ------------------------------------------------------------------ */
@@ -82,6 +89,7 @@ typedef struct {
     Handler     fn;
     int         argc;       /* so tham so bat buoc       */
     int         need_login; /* 1 = phai dang nhap truoc  */
+    int         optional;   /* so tham so tuy chon them  */
 } Command;
 
 /* ------------------------------------------------------------------ */
@@ -158,6 +166,12 @@ int proto_valid_datetime(const char *s);
 
 /* Chuoi so nguyen duong. Tra 0 va dat *out neu hop le, -1 neu khong. */
 int proto_parse_id(const char *s, int *out);
+
+/*
+ * Con tro trang cua lenh LIST_*: khong co tham so thi *after = 0 (trang dau),
+ * co thi phai la ID hop le. Tra 0 neu ok, -1 neu khong.
+ */
+int proto_parse_after(const Request *req, int *after);
 
 #ifdef __cplusplus
 }

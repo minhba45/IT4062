@@ -30,6 +30,8 @@ private:
         QWidget *widget = nullptr;
         QTableWidget *table = nullptr;
         QLabel *empty = nullptr;
+        QList<QPushButton *> actions; /* chi bam duoc khi da chon mot dong */
+        bool busy = false;            /* dang cho phan hoi cua mot thao tac */
     };
     enum Page { PageExplore, PageMine, PageInvites, PageRequests };
 
@@ -53,6 +55,8 @@ private:
     void loadRequests();
     void fillTable(ListPage &page, const QList<QStringList> &rows, const QList<int> &columns);
     void updateBadges();
+    void setActions(ListPage &page, const QList<QPushButton *> &actions);
+    void updateActions(ListPage &page);
 
     /* Thao tac */
     int selectedId(const ListPage &page, int column = 0) const;
@@ -60,7 +64,11 @@ private:
     void createEvent();
     void inviteUser();
     void requestJoin();
+    /* Gui lenh cho dong dang chon, khoa nut cho toi khi co phan hoi. */
+    void act(ListPage &page, const QStringList &fields, const QString &success,
+             const std::function<void()> &reload);
     void acceptInvite();
+    void declineInvite();
     void acceptRequest();
     void onNotification(const QStringList &fields);
 

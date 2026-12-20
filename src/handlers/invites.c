@@ -32,9 +32,10 @@ int handle_invite(Session *s, const Request *req, char *out, size_t cap)
 
 int handle_list_invites(Session *s, const Request *req, char *out, size_t cap)
 {
-    if (req->argc) return error(out,cap,400);
+    int after;
+    if (proto_parse_after(req,&after)<0) return error(out,cap,400);
     if (s->user_id<0) return error(out,cap,401);
-    int n=db_list_invitations(s->user_id,out,cap);
+    int n=db_list_invitations(s->user_id,after,out,cap);
     return n<0 ? error(out,cap,500) : n;
 }
 
@@ -48,5 +49,17 @@ int handle_accept_invite(Session *s, const Request *req, char *out, size_t cap)
     if (code!=200) return error(out,cap,code);
     push_to_userf(invite.inviter_id,"NOTI|INVITE_ACCEPTED|%d|%d|%s|%s",
         id,invite.event_id,invite.event_name,s->username);
+    return proto_appendf(out,cap,0,"200|%d\n",invite.event_id);
+}
+
+/* No NOTI to the inviter: declining is private, and the event is unchanged. */
+int handle_decline_invite(Session *s, const Request *req, char *out, size_t cap)
+{
+    int id;
+    if (req->argc!=1 || proto_parse_id(req->args[0],&id)<0) return error(out,cap,400);
+    if (s->user_id<0) return error(out,cap,401);
+    Invitation invite;
+    int code=db_decline_invitation(id,s->user_id,&invite);
+    if (code!=200) return error(out,cap,code);
     return proto_appendf(out,cap,0,"200|%d\n",invite.event_id);
 }

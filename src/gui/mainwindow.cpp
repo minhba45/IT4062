@@ -14,6 +14,7 @@
 #include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QScrollBar>
 #include <QStackedWidget>
 #include <QStyle>
 #include <QTableWidget>
@@ -214,11 +215,11 @@ void MainWindow::doLogin(bool registerFirst)
 
 void MainWindow::onLoggedIn(const QString &username)
 {
+    sidebar_->setCurrentRow(PageExplore); /* truoc username_ de khong tai hai lan */
     username_ = username;
     userLabel_->setText(username);
     passEdit_->clear();
     setLoginBusy(false);
-    sidebar_->setCurrentRow(PageExplore);
     root_->setCurrentIndex(1);
     refreshAll();
     toast(QStringLiteral("Xin chào, %1!").arg(username), "success");
@@ -235,8 +236,11 @@ void MainWindow::doLogout()
 void MainWindow::backToLogin(const QString &message)
 {
     username_.clear();
-    for (ListPage *p : {&explore_, &mine_, &invites_, &requests_})
+    for (ListPage *p : {&explore_, &mine_, &invites_, &requests_}) {
         p->table->setRowCount(0);
+        p->busy = false;
+        updateActions(*p);
+    }
     root_->setCurrentIndex(0);
     setLoginBusy(false, message);
     passEdit_->setFocus();
@@ -289,7 +293,7 @@ QWidget *MainWindow::buildMainPage()
     auto *exJoin = button(QStringLiteral("Xin tham gia"), "primary");
     auto *exRefresh = button(QStringLiteral("Làm mới"), "flat");
     explore_ = makeListPage(QStringLiteral("Khám phá sự kiện"),
-                            QStringLiteral("Tất cả sự kiện đang có trên hệ thống"),
+                            QStringLiteral("Sự kiện từ hôm nay trở đi"),
                             {QStringLiteral("Tên sự kiện"), QStringLiteral("Thời gian"), QStringLiteral("Địa điểm"),
                              QStringLiteral("Chủ sự kiện"), QStringLiteral("Thành viên")},
                             {exRefresh, exDetail, exJoin});
@@ -316,13 +320,15 @@ QWidget *MainWindow::buildMainPage()
 
     /* Trang 3: loi moi */
     auto *invAccept = button(QStringLiteral("Chấp nhận"), "primary");
+    auto *invDecline = button(QStringLiteral("Từ chối"));
     auto *invDetail = button(QStringLiteral("Xem sự kiện"));
     auto *invRefresh = button(QStringLiteral("Làm mới"), "flat");
     invites_ = makeListPage(QStringLiteral("Lời mời"), QStringLiteral("Lời mời tham gia sự kiện đang chờ bạn"),
                             {QStringLiteral("Sự kiện"), QStringLiteral("Người mời"), QStringLiteral("Thời gian mời")},
-                            {invRefresh, invDetail, invAccept});
+                            {invRefresh, invDetail, invDecline, invAccept});
     connect(invRefresh, &QPushButton::clicked, this, &MainWindow::loadInvites);
     connect(invAccept, &QPushButton::clicked, this, &MainWindow::acceptInvite);
+    connect(invDecline, &QPushButton::clicked, this, &MainWindow::declineInvite);
     connect(invDetail, &QPushButton::clicked, this, [this] { showDetail(selectedId(invites_, 1)); });
     connect(invites_.table, &QTableWidget::cellDoubleClicked, this, [this] { showDetail(selectedId(invites_, 1)); });
 
@@ -338,7 +344,22 @@ QWidget *MainWindow::buildMainPage()
 
     for (ListPage *p : {&explore_, &mine_, &invites_, &requests_})
         pages_->addWidget(p->widget);
+    setActions(explore_, {exDetail, exJoin});
+    setActions(mine_, {myDetail, myInvite});
+    setActions(invites_, {invDetail, invDecline, invAccept});
+    setActions(requests_, {reqAccept});
     connect(sidebar_, &QListWidget::currentRowChanged, pages_, &QStackedWidget::setCurrentIndex);
+    /* Mo trang nao thi tai lai trang do: server khong bao khi nguoi khac tao su kien. */
+    connect(sidebar_, &QListWidget::currentRowChanged, this, [this](int row) {
+        if (username_.isEmpty())
+            return;
+        switch (row) {
+        case PageExplore:  loadExplore(); break;
+        case PageMine:     loadMine(); break;
+        case PageInvites:  loadInvites(); break;
+        case PageRequests: loadRequests(); break;
+        }
+    });
 
     body->addWidget(pages_, 1);
     v->addLayout(body, 1);
@@ -416,6 +437,9 @@ void MainWindow::refreshAll()
 /* rows: cac dong ITEM; columns: chi so truong hien thi o moi cot. */
 void MainWindow::fillTable(ListPage &page, const QList<QStringList> &rows, const QList<int> &columns)
 {
+    /* Danh sach co the tai lai bat cu luc nao (NOTI), giu dong dang chon va vi tri cuon. */
+    const int selected = selectedId(page);
+    const int scroll = page.table->verticalScrollBar()->value();
     page.table->setRowCount(0);
     page.table->setRowCount(int(rows.size()));
     for (int r = 0; r < rows.size(); ++r) {
@@ -425,26 +449,46 @@ void MainWindow::fillTable(ListPage &page, const QList<QStringList> &rows, const
                 item->setData(Qt::UserRole, rows[r]); /* giu nguyen dong de lay ID */
             page.table->setItem(r, c, item);
         }
+        if (selected > 0 && rows[r].value(0).toInt() == selected)
+            page.table->selectRow(r);
     }
     page.table->setVisible(!rows.isEmpty());
     page.empty->setVisible(rows.isEmpty());
+    page.table->verticalScrollBar()->setValue(scroll);
+    updateActions(page);
+}
+
+void MainWindow::setActions(ListPage &page, const QList<QPushButton *> &actions)
+{
+    page.actions = actions;
+    connect(page.table, &QTableWidget::itemSelectionChanged, this, [this, &page] { updateActions(page); });
+    updateActions(page);
+}
+
+void MainWindow::updateActions(ListPage &page)
+{
+    const bool selected = selectedId(page) > 0;
+    for (QPushButton *b : page.actions) {
+        b->setEnabled(selected && !page.busy);
+        b->setToolTip(selected ? QString() : QStringLiteral("Hãy chọn một dòng trong bảng trước"));
+    }
 }
 
 void MainWindow::loadExplore()
 {
     /* ITEM|event_id|ten|thoi diem|dia diem|chu su kien|so thanh vien */
-    conn_.request({"LIST_EVENTS"}, [this](const Response &r) {
+    conn_.requestAll("LIST_EVENTS", [this](const Response &r) {
         if (!r.ok())
             return toast(errorText(r), "error");
         fillTable(explore_, r.rows, {1, 2, 3, 4, 5});
-        explore_.empty->setText(QStringLiteral("Chưa có sự kiện nào. Hãy tạo sự kiện đầu tiên!"));
+        explore_.empty->setText(QStringLiteral("Chưa có sự kiện nào sắp diễn ra. Hãy tạo một sự kiện!"));
     });
 }
 
 void MainWindow::loadMine()
 {
     /* ITEM|event_id|ten|thoi diem|dia diem|OWNER/MEMBER */
-    conn_.request({"LIST_MY_EVENTS"}, [this](const Response &r) {
+    conn_.requestAll("LIST_MY_EVENTS", [this](const Response &r) {
         if (!r.ok())
             return toast(errorText(r), "error");
         fillTable(mine_, r.rows, {1, 2, 3, 4});
@@ -457,7 +501,7 @@ void MainWindow::loadMine()
 void MainWindow::loadInvites()
 {
     /* ITEM|invite_id|event_id|ten su kien|nguoi moi|thoi diem */
-    conn_.request({"LIST_INVITES"}, [this](const Response &r) {
+    conn_.requestAll("LIST_INVITES", [this](const Response &r) {
         if (!r.ok())
             return toast(errorText(r), "error");
         fillTable(invites_, r.rows, {2, 3, 4});
@@ -469,7 +513,7 @@ void MainWindow::loadInvites()
 void MainWindow::loadRequests()
 {
     /* ITEM|request_id|event_id|ten su kien|nguoi gui|thoi diem */
-    conn_.request({"LIST_REQUESTS"}, [this](const Response &r) {
+    conn_.requestAll("LIST_REQUESTS", [this](const Response &r) {
         if (!r.ok())
             return toast(errorText(r), "error");
         fillTable(requests_, r.rows, {2, 3, 4});
@@ -577,6 +621,7 @@ void MainWindow::createEvent()
     auto *when = new QDateTimeEdit(QDateTime::currentDateTime().addDays(1));
     when->setDisplayFormat("yyyy-MM-dd HH:mm");
     when->setCalendarPopup(true);
+    when->setMinimumDateTime(QDateTime::currentDateTime());
     auto *where = new QLineEdit;
     where->setPlaceholderText(QStringLiteral("Ví dụ: Hà Nội"));
     auto *desc = new QPlainTextEdit;
@@ -652,45 +697,52 @@ void MainWindow::inviteUser()
     });
 }
 
-void MainWindow::requestJoin()
+void MainWindow::act(ListPage &page, const QStringList &fields, const QString &success,
+                     const std::function<void()> &reload)
 {
-    int id = selectedId(explore_);
-    if (id <= 0)
-        return toast(QStringLiteral("Hãy chọn sự kiện muốn tham gia"), "error");
-    conn_.request({"REQUEST_JOIN", QString::number(id)}, [this](const Response &r) {
+    page.busy = true;
+    updateActions(page);
+    conn_.request(fields, [this, &page, success, reload](const Response &r) {
+        page.busy = false;
+        if (r.ok())
+            page.table->clearSelection(); /* bam tiep khong gui lai lenh da xong */
+        updateActions(page);
         if (!r.ok())
             return toast(errorText(r), "error");
-        toast(QStringLiteral("Đã gửi yêu cầu, chờ chủ sự kiện duyệt"), "success");
+        toast(success, "success");
+        reload();
     });
+}
+
+void MainWindow::requestJoin()
+{
+    act(explore_, {"REQUEST_JOIN", QString::number(selectedId(explore_))},
+        QStringLiteral("Đã gửi yêu cầu, chờ chủ sự kiện duyệt"), [] {});
 }
 
 void MainWindow::acceptInvite()
 {
-    int id = selectedId(invites_);
-    if (id <= 0)
-        return toast(QStringLiteral("Hãy chọn một lời mời"), "error");
-    conn_.request({"ACCEPT_INVITE", QString::number(id)}, [this](const Response &r) {
-        if (!r.ok())
-            return toast(errorText(r), "error");
-        toast(QStringLiteral("Bạn đã tham gia sự kiện"), "success");
-        loadInvites();
-        loadMine();
-        loadExplore();
-    });
+    act(invites_, {"ACCEPT_INVITE", QString::number(selectedId(invites_))},
+        QStringLiteral("Bạn đã tham gia sự kiện"), [this] {
+            loadInvites();
+            loadMine();
+            loadExplore();
+        });
+}
+
+void MainWindow::declineInvite()
+{
+    act(invites_, {"DECLINE_INVITE", QString::number(selectedId(invites_))},
+        QStringLiteral("Đã từ chối lời mời"), [this] { loadInvites(); });
 }
 
 void MainWindow::acceptRequest()
 {
-    int id = selectedId(requests_);
-    if (id <= 0)
-        return toast(QStringLiteral("Hãy chọn một yêu cầu"), "error");
-    conn_.request({"ACCEPT_REQUEST", QString::number(id)}, [this](const Response &r) {
-        if (!r.ok())
-            return toast(errorText(r), "error");
-        toast(QStringLiteral("Đã duyệt yêu cầu"), "success");
-        loadRequests();
-        loadExplore();
-    });
+    act(requests_, {"ACCEPT_REQUEST", QString::number(selectedId(requests_))},
+        QStringLiteral("Đã duyệt yêu cầu"), [this] {
+            loadRequests();
+            loadExplore();
+        });
 }
 
 /* NOTI|loai|id|event_id|ten su kien[|username] */
